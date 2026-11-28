@@ -8,12 +8,18 @@ const fc = require('fast-check');
 // fake object for vscode and missing packages
 const stubs = new WeakSet();
 const stubbedModules = new Set();
-function stub(name) {
+// task 4 sets a fast-check scheduler here so awaiting a fake waits for it
+const state = { scheduler: null };
+function stub(name, settled = false) {
   const s = new Proxy(function () {}, {
     get(target, key) {
       if (key === Symbol.iterator) return function* () {};
       if (key === Symbol.toPrimitive || key === 'toString' || key === 'valueOf') return () => '';
-      if (key === 'then' || typeof key === 'symbol') return undefined;
+      if (key === 'then') {
+        if (!state.scheduler || settled) return undefined;
+        return (resolve, reject) => state.scheduler.schedule(Promise.resolve(stub(name, true)), name).then(resolve, reject);
+      }
+      if (typeof key === 'symbol') return undefined;
       if (key === '__esModule') return true;
       return stub(name + '.' + key);
     },
@@ -187,4 +193,4 @@ function show(v) {
   try { return fc.stringify(v).slice(0, 200); } catch (e) { return String(v); }
 }
 
-module.exports = { ts, K, has, fc, parse, findFunctions, loadFile, getCallable, paramArbs, spread, isBug, show, exit };
+module.exports = { ts, K, has, state, fc, parse, findFunctions, loadFile, getCallable, paramArbs, spread, isBug, show, exit };

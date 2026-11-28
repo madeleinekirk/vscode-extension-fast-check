@@ -1,10 +1,13 @@
 // find async functions that can race: they read shared state before an await and write it after
-// usage: node task4/race_test.js <file.ts>
+// then runs two calls at once with fc.scheduler() to confirm the race
+// usage: node task4/race_test.js <file.ts> [numRuns]
 
 const path = require('path');
-const { ts, K, has, parse, findFunctions, exit } = require('../common/ts_loader');
+const { ts, K, has, state, fc, parse, findFunctions, loadFile, getCallable, paramArbs, spread, isBug, show, exit } =
+  require('../common/ts_loader');
 
 const file = path.resolve(process.argv[2]);
+const numRuns = Number(process.argv[3] || 100);
 const print = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
 const source = parse(file);
 const lineOf = (pos) => source.getLineAndCharacterOfPosition(pos).line + 1;
@@ -90,5 +93,76 @@ for (const f of funcs) {
   const race = findRace(f, infos);
   if (race) candidates.push({ function: f.name, ...race });
 }
-print({ candidates });
-exit(0);
+if (candidates.length === 0) { print({ candidates, found: [] }); exit(0); }
+
+// lets us read the module variables after the calls (exported ones live on exports)
+const stateCode = `exports.__fc_state = () => ({ ${[...moduleVars]
+  .map((v) => `${v}: typeof ${v} !== 'undefined' ? ${v} : exports.${v}`).join(', ')} });`;
+
+function snapshot(mod, self) {
+  const snap = {};
+  if (self) for (const key of Object.keys(self)) snap['this.' + key] = show(self[key]);
+  const vars = mod.__fc_state ? mod.__fc_state() : {};
+  for (const key of Object.keys(vars)) snap[key] = show(vars[key]);
+  return snap;
+}
+
+function finishes(promise, ms = 2000) {
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(false), ms); });
+  return Promise.race([promise.then(() => true), timeout]).finally(() => clearTimeout(timer));
+}
+
+// call the function twice on a fresh copy of the file:
+// at the same time with the scheduler, or one after the other without it
+async function runTwice(f, params, args, s) {
+  const mod = loadFile(file, funcs, stateCode);
+  const c = getCallable(mod, f);
+  if (!c) return null;
+  const errors = [];
+  const call = () => Promise.resolve()
+    .then(() => c.fn.apply(c.self, spread(params, args)))
+    .catch((e) => { if (isBug(e)) errors.push(e); });
+  let done;
+  state.scheduler = s;
+  try {
+    done = s ? await finishes(s.waitFor(Promise.all([call(), call()]))) : await finishes(call().then(call));
+  } finally {
+    state.scheduler = null;
+  }
+  return { done, errors, snap: done ? snapshot(mod, c.self) : null };
+}
+
+class Race extends Error {}
+
+async function testFunction(f) {
+  const params = paramArbs(f.node);
+  const property = fc.asyncProperty(fc.scheduler(), fc.tuple(...params.map((p) => p.arb)), async (s, args) => {
+    const one = await runTwice(f, params, args, null);
+    const again = await runTwice(f, params, args, null);
+    // only use inputs that work when the calls run one after the other
+    if (!one || !one.done || one.errors.length) return;
+
+    const both = await runTwice(f, params, args, s);
+    if (!both.done) throw new Race('Hang: the calls never finish when they overlap');
+    if (both.errors.length) {
+      const e = both.errors[0];
+      throw new Race(`Crash: ${e.name}: ${String(e.message).split('\n')[0]} when the calls overlap`);
+    }
+    if (JSON.stringify(one.snap) !== JSON.stringify(again.snap)) return; // changes every run (like a time), can't compare
+    const key = Object.keys(one.snap).find((k) => one.snap[k] !== both.snap[k]);
+    if (key) throw new Race(`Different state: ${key} is ${both.snap[key]} when the calls overlap, ${one.snap[key]} one after the other`);
+  });
+  const r = await fc.check(property, { numRuns, seed: 42, endOnFailure: true });
+  return r.failed && r.errorInstance instanceof Race ? r.errorInstance.message : null;
+}
+
+(async () => {
+  const found = [];
+  for (const f of funcs.filter((f) => candidates.some((c) => c.function === f.name))) {
+    const consequence = await testFunction(f).catch(() => null);
+    if (consequence) found.push({ function: f.name, line: candidates.find((c) => c.function === f.name).line, consequence });
+  }
+  print({ candidates, found });
+  exit(0);
+})();

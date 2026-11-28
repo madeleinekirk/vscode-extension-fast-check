@@ -83,7 +83,8 @@ function parse(file) {
   return ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
 }
 
-function findFunctions(source) {
+// task 4 also needs private methods
+function findFunctions(source, includePrivate = false) {
   const funcs = [];
   for (const s of source.statements) {
     if (ts.isFunctionDeclaration(s) && s.name && s.body) {
@@ -96,7 +97,7 @@ function findFunctions(source) {
       }
     } else if (ts.isClassDeclaration(s) && s.name) {
       for (const m of s.members) {
-        if (ts.isMethodDeclaration(m) && m.body && ts.isIdentifier(m.name) && !has(m, K.PrivateKeyword)) {
+        if (ts.isMethodDeclaration(m) && m.body && ts.isIdentifier(m.name) && (includePrivate || !has(m, K.PrivateKeyword))) {
           funcs.push({ name: `${s.name.text}.${m.name.text}`, ref: s.name.text, method: m.name.text,
             isStatic: has(m, K.StaticKeyword), node: m });
         }
@@ -186,4 +187,4 @@ function show(v) {
   try { return fc.stringify(v).slice(0, 200); } catch (e) { return String(v); }
 }
 
-module.exports = { fc, parse, findFunctions, loadFile, getCallable, paramArbs, spread, isBug, show, exit };
+module.exports = { ts, K, has, fc, parse, findFunctions, loadFile, getCallable, paramArbs, spread, isBug, show, exit };

@@ -23,6 +23,20 @@ fast-check makes 100 random inputs based on the parameter types. The test fails 
 Errors the code throws on purpose are fine.
 Files where nothing could be tested aren't in the CSV.
 
+## Why vscode is faked
+
+The vscode module only exists inside the VS Code app, so a file that imports it can't load with node.
+Running the files inside a real VS Code (with @vscode/test-electron) was considered but not used:
+- testing each file in its own VS Code, so a crash or hang only affects that file, would take about
+  6,500 launches of 5 to 20 seconds each
+- many extensions need other tools (like the Go, Python or Dart SDKs) or an open workspace to start
+- only code reachable through commands and events could be called, not any function in a file
+- the fake also stops the tested code from changing files or running commands
+
+The task asks to test a function in each file, which is unit testing, and unit tests usually replace
+outside dependencies like this. The downside is that the fake returns empty values, so code that needs
+real VS Code data (settings, open documents) may not run, and some failures come from the fake (see Results).
+
 ## CSV columns
 
 - FilePath: path of the file in the dataset

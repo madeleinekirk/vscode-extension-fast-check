@@ -114,10 +114,11 @@ function findFunctions(source, includePrivate = false) {
 }
 
 // export every function too so non-exported ones can be called
-function loadFile(file, funcs) {
+// extra is more code to add to the end of the file
+function loadFile(file, funcs, extra = '') {
   target = file;
   extraCode = '\n' + [...new Set(funcs.map((f) => f.ref))]
-    .map((ref) => `try { exports.__fc_${ref} = ${ref}; } catch (e) {}`).join('\n');
+    .map((ref) => `try { exports.__fc_${ref} = ${ref}; } catch (e) {}`).join('\n') + '\n' + extra;
   delete require.cache[file];
   return require(file);
 }

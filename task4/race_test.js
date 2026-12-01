@@ -1,5 +1,4 @@
-// find async functions that can race: they read shared state before an await and write it after
-// then runs two calls at once with fc.scheduler() to confirm the race
+// find async functions that read shared state before an await and write it after then run two calls at once with fc.scheduler() to check for a race
 // usage: node task4/race_test.js <file.ts> [numRuns]
 
 const path = require('path');
@@ -12,7 +11,7 @@ const print = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
 const source = parse(file);
 const lineOf = (pos) => source.getLineAndCharacterOfPosition(pos).line + 1;
 
-// module level let/var are shared between calls, like this.x fields
+// module level let/var are shared between calls too
 const moduleVars = new Set();
 for (const s of source.statements) {
   if (ts.isVariableStatement(s) && !(s.declarationList.flags & ts.NodeFlags.Const)) {
@@ -30,12 +29,12 @@ function sharedName(node) {
 const isAssign = (op) => op >= K.FirstAssignment && op <= K.LastAssignment;
 const mutators = new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'set', 'add', 'delete', 'clear']);
 
-// awaits, reads and writes of shared variables in one function
+// get the awaits and shared reads/writes in a function
 function collect(fn) {
   const info = { awaits: [], reads: {}, writes: {}, calls: [] };
   const add = (map, name, value) => (map[name] = map[name] || []).push(value);
   (function visit(node) {
-    if (node !== fn.node && ts.isFunctionLike(node)) return; // callbacks have their own awaits
+    if (node !== fn.node && ts.isFunctionLike(node)) return; // skip callbacks
     if (ts.isAwaitExpression(node)) {
       info.awaits.push(node.getStart());
       const c = node.expression;
@@ -46,10 +45,10 @@ function collect(fn) {
     const name = sharedName(node);
     if (name) {
       const p = node.parent;
-      // a write happens after its right side is done, so use the end position
+      // use the end since the write happens after the right side runs
       if (ts.isBinaryExpression(p) && p.left === node && isAssign(p.operatorToken.kind)) {
         add(info.writes, name, { pos: p.end, line: lineOf(p.getStart()) });
-        if (p.operatorToken.kind !== K.EqualsToken) add(info.reads, name, node.getStart()); // x += 1 reads x too
+        if (p.operatorToken.kind !== K.EqualsToken) add(info.reads, name, node.getStart()); // x += 1 also reads x
       } else if ((ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) &&
           (p.operator === K.PlusPlusToken || p.operator === K.MinusMinusToken)) {
         add(info.writes, name, { pos: p.end, line: lineOf(p.getStart()) });
@@ -65,8 +64,8 @@ function collect(fn) {
   return info;
 }
 
-// first write that comes after a read and an await in between, or null
-// a write inside a method called with `await this.method()` counts as a write at that await
+// first write that comes after a read and then an await or null
+// writes inside an awaited this.method() count too
 function findRace(fn, infos) {
   const { awaits, reads, writes, calls } = infos.get(fn);
   const allWrites = { ...writes };
@@ -95,7 +94,7 @@ for (const f of funcs) {
 }
 if (candidates.length === 0) { print({ candidates, found: [] }); exit(0); }
 
-// lets us read the module variables after the calls (exported ones live on exports)
+// added to the file so we can read its module variables
 const stateCode = `exports.__fc_state = () => ({ ${[...moduleVars]
   .map((v) => `${v}: typeof ${v} !== 'undefined' ? ${v} : exports.${v}`).join(', ')} });`;
 
@@ -113,8 +112,7 @@ function finishes(promise, ms = 2000) {
   return Promise.race([promise.then(() => true), timeout]).finally(() => clearTimeout(timer));
 }
 
-// call the function twice on a fresh copy of the file:
-// at the same time with the scheduler, or one after the other without it
+// call the function twice on a fresh copy of the file at the same time if s is given
 async function runTwice(f, params, args, s) {
   const mod = loadFile(file, funcs, stateCode);
   const c = getCallable(mod, f);
@@ -124,7 +122,7 @@ async function runTwice(f, params, args, s) {
     .then(() => c.fn.apply(c.self, spread(params, args)))
     .catch((e) => { if (isBug(e)) errors.push(e); });
   let done;
-  state.scheduler = s;
+  state.scheduler = s || { schedule: (p) => p }; // same fake for both runs
   try {
     done = s ? await finishes(s.waitFor(Promise.all([call(), call()]))) : await finishes(call().then(call));
   } finally {
@@ -140,7 +138,7 @@ async function testFunction(f) {
   const property = fc.asyncProperty(fc.scheduler(), fc.tuple(...params.map((p) => p.arb)), async (s, args) => {
     const one = await runTwice(f, params, args, null);
     const again = await runTwice(f, params, args, null);
-    // only use inputs that work when the calls run one after the other
+    // skip inputs that fail even one after the other
     if (!one || !one.done || one.errors.length) return;
 
     const both = await runTwice(f, params, args, s);
@@ -149,7 +147,7 @@ async function testFunction(f) {
       const e = both.errors[0];
       throw new Race(`Crash: ${e.name}: ${String(e.message).split('\n')[0]} when the calls overlap`);
     }
-    if (JSON.stringify(one.snap) !== JSON.stringify(again.snap)) return; // changes every run (like a time), can't compare
+    if (JSON.stringify(one.snap) !== JSON.stringify(again.snap)) return; // changes every run so can't compare
     const key = Object.keys(one.snap).find((k) => one.snap[k] !== both.snap[k]);
     if (key) throw new Race(`Different state: ${key} is ${both.snap[key]} when the calls overlap, ${one.snap[key]} one after the other`);
   });

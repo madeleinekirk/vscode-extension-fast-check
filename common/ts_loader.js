@@ -123,14 +123,14 @@ function loadFile(file, funcs, extra = '') {
   return require(file);
 }
 
-function getCallable(mod, f) {
+function getCallable(mod, f, ctorArgs = []) {
   const value = mod['__fc_' + f.ref];
   if (!value) return null;
   if (!f.method) return typeof value === 'function' ? { fn: value, self: undefined } : null;
   if (f.isStatic) return typeof value[f.method] === 'function' ? { fn: value[f.method], self: value } : null;
   if (!value.prototype || typeof value.prototype[f.method] !== 'function') return null;
   let self;
-  try { self = new value(); } catch (e) { self = Object.create(value.prototype); }
+  try { self = new value(...ctorArgs); } catch (e) { self = Object.create(value.prototype); }
   return { fn: self[f.method], self };
 }
 

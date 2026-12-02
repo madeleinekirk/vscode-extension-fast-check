@@ -27,9 +27,12 @@ python3 task2/build_repos.py --dataset ../yzz0229-VSCODE-DATA --jobs 4
 ts_survey.py counts the files in each repo and keeps the ones where at least 5% are TypeScript
 (.ts, .tsx, .mts, .cts). It doesn't count node_modules, .git or build folders.
 
-build_repos.py copies each of those repos to ~/vscode-ext-work/repos, installs the dependencies
-and runs the build (the compile, build or vscode:prepublish script, or tsc --noEmit if there isn't one).
-If both work the repo counts as runnable. This takes a few hours.
+build_repos.py checks if each TypeScript repo can run. For each repo it:
+1. copies it to ~/vscode-ext-work/repos
+2. installs its dependencies with npm install
+3. builds it with its compile, build or vscode:prepublish script. If the repo has none of these it runs tsc --noEmit instead.
+
+A repo counts as runnable if the install and the build both finish without errors. This takes a few hours for all the repos.
 
 Out of 430 repos, 299 have at least 5% TypeScript files and 199 of those are runnable.
 The list is in RUNNABLE.md and the details are in results/task2_build_results.csv.

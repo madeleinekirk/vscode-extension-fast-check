@@ -73,5 +73,5 @@ In the consequence column fake vscode objects print as nothing. So `[,]` is an a
 
 - N means no race was confirmed, not that the file has none. Only functions the static pass picks are tested.
 - The fake vscode can't build every object's state, so some calls fail early and the race is never reached.
-- Values that change every run (like Date.now()) are skipped when the two plain runs differ, but if they and on the same millisecond they can still show up, like the docker row.
+- Values that change every run (like Date.now()) are skipped when the two plain runs differ, but if they land on the same millisecond they can still show up, like the docker row.
 - Concolic testing isn't used, inputs only come from fast-check.

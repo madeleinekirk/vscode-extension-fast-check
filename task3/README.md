@@ -26,18 +26,14 @@ Files where nothing could be tested aren't in the CSV.
 ## Why vscode is faked
 
 The vscode module only exists inside the VS Code app, so a file that imports it can't load with node.
-Running the files inside a real VS Code (with @vscode/test-electron) was considered but not used:
-- testing each file in its own VS Code, so a crash or hang only affects that file, would take about
-  6,500 launches of 5 to 20 seconds each
-- many extensions need other tools (like the Go, Python or Dart SDKs) or an open workspace to start
-- only code reachable through commands and events could be called, not any function in a file
-- the fake also stops the tested code from changing files or running commands
-
+Running the files inside a real VS Code (with @vscode/test-electron) was considered but not used. 
 The task asks to test a function in each file, which is unit testing, and unit tests usually replace
-outside dependencies like this. The downside is that the fake returns empty values, so code that needs
+outside dependencies. The downside is that the fake returns empty values, so code that needs
 real VS Code data (settings, open documents) may not run, and some failures come from the fake (see Results).
 
 ## CSV columns
+
+They are the same as what was in the project description: 
 
 - FilePath: path of the file in the dataset
 - TestCaseName: test_ plus the function name
@@ -51,7 +47,9 @@ real VS Code data (settings, open documents) may not run, and some failures come
 
 ## Results
 
-Run on all 199 runnable repos: 6457 files had a function that could be tested (10704 rows in the CSV).
+Run on all 199 runnable repos: 6457 of 12271 TypeScript files had a function that could be tested
+(10704 rows in the CSV). Every file was tried. 3757 have no function to test (only types, interfaces or
+constants) and the other 2057 have functions that couldn't be loaded or called, so they aren't in the CSV.
 4433 passed and 2024 failed.
 
 | Failure category | Files |
@@ -70,8 +68,7 @@ the fake vscode object, for example reading `globalState` or a config value that
 
 Some failures caused by the generated input:
 - almenon-arepl-vscode `ToAREPLLogic.scanForUnsafeKeywords`: text `"x#bD"` gives an invalid regular expression
-- amir9480-vscode-laravel-extra-intellisense `EloquentProvider.getModelClass`: model name `"o~jG1ip?*"` gives an
-  invalid regular expression because the name is put in a regex without escaping it
+- amir9480-vscode-laravel-extra-intellisense `EloquentProvider.getModelClass`: model name `"o~jG1ip?*"` gives an invalid regular expression because the name is put in a regex without escaping it
 - atlassian-atlascode `formatDate`: date `"x$Z"` throws RangeError: Invalid time value
 - dongli0x00-python-preview `SocketStream.writeInt32`: `-2` throws RangeError because the value is out of range
 - almenon-arepl-vscode `wrapLineWithFunc`: a short string causes a stack overflow

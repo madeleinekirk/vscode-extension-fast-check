@@ -1,4 +1,3 @@
-// task 4: async race check with fc.scheduler
 // usage: node task4/race_test.js <file.ts> [numRuns]
 
 const path = require('path');
@@ -11,7 +10,6 @@ const print = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
 const source = parse(file);
 const lineOf = (pos) => source.getLineAndCharacterOfPosition(pos).line + 1;
 
-// shared module let/var
 const moduleVars = new Set();
 for (const s of source.statements) {
   if (ts.isVariableStatement(s) && !(s.declarationList.flags & ts.NodeFlags.Const)) {
@@ -29,12 +27,11 @@ function sharedName(node) {
 const isAssign = (op) => op >= K.FirstAssignment && op <= K.LastAssignment;
 const mutators = new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'set', 'add', 'delete', 'clear']);
 
-// awaits + shared reads/writes
 function collect(fn) {
   const info = { awaits: [], reads: {}, writes: {}, calls: [] };
   const add = (map, name, value) => (map[name] = map[name] || []).push(value);
   (function visit(node) {
-    if (node !== fn.node && ts.isFunctionLike(node)) return; // skip callbacks
+    if (node !== fn.node && ts.isFunctionLike(node)) return;
     if (ts.isAwaitExpression(node)) {
       info.awaits.push(node.getStart());
       const c = node.expression;
@@ -48,7 +45,7 @@ function collect(fn) {
       // write pos = end of assignment
       if (ts.isBinaryExpression(p) && p.left === node && isAssign(p.operatorToken.kind)) {
         add(info.writes, name, { pos: p.end, line: lineOf(p.getStart()) });
-        if (p.operatorToken.kind !== K.EqualsToken) add(info.reads, name, node.getStart()); // x += 1 is a read too
+        if (p.operatorToken.kind !== K.EqualsToken) add(info.reads, name, node.getStart());
       } else if ((ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) &&
           (p.operator === K.PlusPlusToken || p.operator === K.MinusMinusToken)) {
         add(info.writes, name, { pos: p.end, line: lineOf(p.getStart()) });
@@ -83,7 +80,6 @@ function findRace(fn, infos) {
   return null;
 }
 
-// static pass
 const funcs = findFunctions(source, true);
 const infos = new Map(funcs.map((f) => [f, collect(f)]));
 const candidates = [];
@@ -94,7 +90,6 @@ for (const f of funcs) {
 }
 if (candidates.length === 0) { print({ candidates, found: [] }); exit(0); }
 
-// read module vars after the calls
 const stateCode = `exports.__fc_state = () => ({ ${[...moduleVars]
   .map((v) => `${v}: typeof ${v} !== 'undefined' ? ${v} : exports.${v}`).join(', ')} });`;
 
@@ -112,7 +107,6 @@ function finishes(promise, ms = 2000) {
   return Promise.race([promise.then(() => true), timeout]).finally(() => clearTimeout(timer));
 }
 
-// two calls: overlapping (s) or one after the other
 async function runTwice(f, params, args, s, ctorArgs) {
   const mod = loadFile(file, funcs, stateCode);
   const c = getCallable(mod, f, ctorArgs);
@@ -133,10 +127,8 @@ async function runTwice(f, params, args, s, ctorArgs) {
 
 class Race extends Error {}
 
-// fast-check property
 async function testFunction(f) {
   const params = paramArbs(f.node);
-  // constructor inputs
   const ctor = f.method && !f.isStatic ? f.node.parent.members.find(ts.isConstructorDeclaration) : null;
   const ctorParams = ctor ? paramArbs(ctor) : [];
   const inputs = fc.tuple(fc.tuple(...params.map((p) => p.arb)), fc.tuple(...ctorParams.map((p) => p.arb)));
@@ -144,7 +136,6 @@ async function testFunction(f) {
     const ctorArgs = spread(ctorParams, cargs);
     const one = await runTwice(f, params, args, null, ctorArgs);
     const again = await runTwice(f, params, args, null, ctorArgs);
-    // skip inputs that fail without overlap
     if (!one || !one.done || one.errors.length) return;
 
     const both = await runTwice(f, params, args, s, ctorArgs);

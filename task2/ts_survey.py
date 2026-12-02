@@ -1,4 +1,4 @@
-"""Counts the TypeScript files in each repo and saves the repos with at least 5%."""
+# counts the TypeScript files in each repo and saves the repos with at least 5%
 
 import argparse
 import csv

@@ -1,4 +1,4 @@
-"""Runs fc_test.js on every TypeScript file in the runnable repos and writes the task 3 CSV."""
+# runs fc_test.js on every TypeScript file in the runnable repos and writes the task 3 CSV
 
 import argparse
 import csv

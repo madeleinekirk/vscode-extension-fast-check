@@ -1,4 +1,4 @@
-"""Installs and builds each TypeScript repo and saves the runnable ones to RUNNABLE.md."""
+# installs and builds each TypeScript repo and saves the runnable ones to RUNNABLE.md
 
 import argparse
 import csv

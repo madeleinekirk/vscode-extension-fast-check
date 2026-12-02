@@ -1,3 +1,9 @@
-# Python orchestration scripts use only the standard library (Python >= 3.9).
-# Node.js packages (fast-check, TypeScript tooling) are listed in package.json;
-# install them with `npm install`.
+# Python scripts only use the standard library (Python >= 3.9).
+# Node packages, installed with `npm install` from package.json:
+#   fast-check
+#   typescript
+# Tools:
+#   node (>= 18): runs the JavaScript test files for tasks 3 and 4
+#   npm: installs the packages above and builds each extension repo in task 2
+#   npx: comes with npm, task 2 uses it to run yarn or pnpm for repos with those lock files
+# Task 2 also needs internet access for the installs.

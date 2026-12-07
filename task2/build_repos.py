@@ -159,8 +159,16 @@ def main():
     env = dict(os.environ)
     env["YARN_ENABLE_SCRIPTS"] = "false"
 
+    done = []
+
+    def build(name):
+        r = try_repo(name, args.dataset, env)
+        done.append(name)
+        print(f"{len(done)}/{len(names)} {name} {r['runnable']}", flush=True)  # progress
+        return r
+
     with ThreadPoolExecutor(args.jobs) as pool:
-        results = list(pool.map(lambda name: try_repo(name, args.dataset, env), names))
+        results = list(pool.map(build, names))
 
     with open("results/task2_build_results.csv", "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=["repo", "build_command", "runnable", "error"])
